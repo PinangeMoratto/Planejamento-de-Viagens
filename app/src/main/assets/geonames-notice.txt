@@ -1,0 +1,4 @@
+City and administrative division data adapted from GeoNames (https://www.geonames.org/).
+Source files: cities5000.zip and admin1CodesASCII.txt from https://download.geonames.org/export/dump/.
+Licensed under Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/).
+Changes: selected fields, joined administrative division names, and exported as a UTF-8 TSV.

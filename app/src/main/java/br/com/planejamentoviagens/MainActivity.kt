@@ -36,6 +36,12 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val planner by viewModels<PlannerViewModel>()
+    private val updates by viewModels<AppUpdateViewModel>()
+
+    override fun onStart() {
+        super.onStart()
+        updates.checkForUpdate()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +57,11 @@ class MainActivity : ComponentActivity() {
                 secondaryContainer = Gold, onSecondaryContainer = Ink,
                 background = Paper, onBackground = Ink, surface = Color.White, onSurface = Ink,
                 onSurfaceVariant = Muted, outline = Muted, outlineVariant = Edge
-            )) { Planner(planner) }
+            )) {
+                Planner(planner)
+                val update by updates.available.collectAsStateWithLifecycle()
+                update?.let { AppUpdatePrompt(it, updates::dismiss) }
+            }
         }
     }
 }

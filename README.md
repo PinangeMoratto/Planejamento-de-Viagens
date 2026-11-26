@@ -34,6 +34,12 @@ Locais salvos e mapas, lembretes, anexos, exportação, backup e colaboração. 
 
 ## Catálogos do formulário de viagem
 
+Com internet, a busca consulta a [API de geocodificação do Open-Meteo](https://open-meteo.com/en/docs/geocoding-api) a partir de três caracteres. A consulta envia o texto digitado no campo de destino. As sugestões locais continuam disponíveis offline, e as consultas online recentes ficam em memória enquanto o app está em execução. O endpoint gratuito do Open-Meteo destina-se a uso não comercial.
+
 O autocomplete carrega o TSV de cidades de `app/src/main/assets/destinations.tsv` sob demanda. O catálogo usa os campos nome, nome ASCII, país, região administrativa, população e nomes alternativos. Para atualizar os dados, baixe `cities5000.zip` e `admin1CodesASCII.txt` no [GeoNames](https://download.geonames.org/export/dump/), faça a junção pelo código `país.admin1` e mantenha essa ordem de colunas. A atribuição e a licença estão em `geonames-notice.txt`.
 
 Fusos e moedas são consultados no Android. Os deslocamentos UTC usam a data de início da viagem, considerando o horário de verão da região.
+
+## Aviso de atualização
+
+Ao abrir o app, a consulta à API pública do GitHub verifica a release estável mais recente. Para disponibilizar uma atualização, incremente `versionCode`, defina `versionName` e publique uma release com a tag `vX.Y.Z` e o APK assinado. Use o nome `Minhas-Viagens-X.Y.Z.apk` se a release tiver mais de um APK.

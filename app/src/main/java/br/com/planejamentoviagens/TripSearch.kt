@@ -1,6 +1,5 @@
 package br.com.planejamentoviagens
 
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,13 +11,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,7 +24,7 @@ import java.util.TimeZone
 internal val searchLocale: Locale = Locale.forLanguageTag("pt-BR")
 private val marks = Regex("\\p{M}+")
 private val separators = Regex("[^\\p{L}\\p{N}]+")
-private fun normalize(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD)
+internal fun normalize(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD)
     .replace(marks, "").lowercase(Locale.ROOT).replace(separators, " ").trim()
 
 internal data class SearchOption(val value: String, val title: String, val detail: String) {
@@ -55,57 +50,6 @@ internal suspend fun zoneOptions(date: LocalDate): List<SearchOption> = withCont
     }
 }
 
-private data class Destination(
-    val city: String, val region: String, val country: String,
-    val population: Long, val cityKey: String, val searchKey: String
-) {
-    val location: String get() = listOf(region, country).filter(String::isNotBlank).distinct().joinToString(", ")
-    val label: String get() = if (location.isBlank()) city else "$city, $location"
-}
-
-private object DestinationCatalog {
-    private val lock = Mutex()
-    private var loaded: List<Destination>? = null
-
-    suspend fun load(context: Context): List<Destination> = lock.withLock {
-        loaded ?: withContext(Dispatchers.IO) {
-            val countries = mutableMapOf<String, String>()
-            context.assets.open("destinations.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
-                lines.mapNotNull { line ->
-                    val parts = line.split('\t', limit = 6)
-                    if (parts.size != 6) return@mapNotNull null
-                    val (city, ascii, code, region, population) = parts
-                    val country = countries.getOrPut(code) { Locale("", code).getDisplayCountry(searchLocale) }
-                    Destination(city, region, country, population.toLongOrNull() ?: 0,
-                        normalize(city), normalize("$city $ascii $region $country $code ${parts[5]}"))
-                }.toList()
-            }
-        }.also { loaded = it }
-    }
-
-    suspend fun search(context: Context, query: String, selected: List<String>): List<Destination> {
-        val term = normalize(query)
-        if (term.length < 2) return emptyList()
-        val data = load(context)
-        return withContext(Dispatchers.Default) {
-            val words = term.split(' ')
-            val selection = selected.toSet()
-            data.asSequence().mapIndexedNotNull { index, place ->
-                if (index % 512 == 0) ensureActive()
-                val rank = when {
-                    place.cityKey == term -> 0
-                    place.cityKey.startsWith(term) -> 1
-                    words.all { it in place.cityKey } -> 2
-                    words.all { it in place.searchKey } -> 3
-                    else -> return@mapIndexedNotNull null
-                }
-                if (place.label in selection) null else rank to place
-            }.sortedWith(compareBy<Pair<Int, Destination>> { it.first }.thenByDescending { it.second.population })
-                .map { it.second }.distinctBy { it.label }.take(6).toList()
-        }
-    }
-}
-
 @Composable
 internal fun DestinationField(
     selected: List<String>,
@@ -115,43 +59,72 @@ internal fun DestinationField(
     onRemove: (String) -> Unit
 ) {
     val context = LocalContext.current.applicationContext
-    var matches by remember { mutableStateOf(emptyList<Destination>()) }
-    var completedQuery by remember { mutableStateOf<String?>(null) }
-    var unavailable by remember { mutableStateOf(false) }
-    val canSearch = normalize(query).length >= 2
-    LaunchedEffect(query, selected, context) {
-        if (!canSearch) return@LaunchedEffect
-        unavailable = false
-        completedQuery = null
-        delay(150)
+    val input = query.trim()
+    val term = remember(input) { normalize(input) }
+    val canSearch = term.length >= 2
+    val canSearchOnline = term.length >= 3
+    val selectedKeys = remember(selected) { selected.map(::normalize).toSet() }
+    var localResults by remember(term, selectedKeys) { mutableStateOf<List<Destination>?>(null) }
+    var localFailed by remember(term, selectedKeys) { mutableStateOf(false) }
+    var onlineResults by remember(input) { mutableStateOf<List<Destination>?>(null) }
+    var onlineFinished by remember(input) { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
         try {
-            matches = DestinationCatalog.search(context, query, selected)
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: java.io.IOException) {
-            unavailable = true
+            DestinationCatalog.prepare(context)
+        } catch (_: IOException) {
+            // The online search stays available if the bundled catalog cannot be opened.
         }
-        completedQuery = query
     }
+    LaunchedEffect(context, term, selectedKeys) {
+        if (!canSearch) return@LaunchedEffect
+        try {
+            localResults = DestinationCatalog.search(context, term, selectedKeys)
+        } catch (_: IOException) {
+            localFailed = true
+        }
+    }
+    LaunchedEffect(input) {
+        if (!canSearchOnline) return@LaunchedEffect
+        onlineResults = OnlineDestinations.search(input)
+        onlineFinished = true
+    }
+
+    val matches = remember(localResults, onlineResults, selectedKeys) {
+        (onlineResults.orEmpty() + localResults.orEmpty()).asSequence()
+            .filterNot { it.key in selectedKeys }
+            .distinctBy { it.key }
+            .take(destinationLimit)
+            .toList()
+    }
+    val searching = (localResults == null && !localFailed) || (canSearchOnline && !onlineFinished)
     OutlinedTextField(query, onQuery, Modifier.fillMaxWidth(), label = { Text("Destinos") },
         placeholder = { Text("Digite o nome da cidade") }, singleLine = true)
 
     if (canSearch) {
         when {
-            completedQuery != query -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            unavailable -> Text("O catálogo de destinos está indisponível.", color = MaterialTheme.colorScheme.error)
-            matches.isEmpty() -> Text("Nenhuma cidade encontrada.", color = Muted)
-            else -> {
+            matches.isNotEmpty() -> {
                 Surface(shape = CardShape, color = androidx.compose.ui.graphics.Color.White) {
                     Column {
                         matches.forEach { destination ->
-                            SearchResult(destination.city, destination.location) { onSelect(destination.label) }
+                            key(destination.key) {
+                                SearchResult(destination.city, destination.location) { onSelect(destination.label) }
+                            }
                         }
                     }
                 }
-                Text("Dados geográficos: GeoNames · CC BY 4.0",
-                    style = MaterialTheme.typography.labelSmall, color = Muted)
+                Text(
+                    if (onlineResults.isNullOrEmpty()) "Dados geográficos: GeoNames · CC BY 4.0"
+                    else "Busca online: Open-Meteo · GeoNames · CC BY 4.0",
+                    style = MaterialTheme.typography.labelSmall, color = Muted
+                )
             }
+            searching -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            localFailed && onlineResults == null ->
+                Text("A pesquisa de destinos está indisponível.", color = Muted)
+            canSearchOnline && onlineResults == null ->
+                Text("Nenhuma cidade encontrada no catálogo offline.", color = Muted)
+            else -> Text("Nenhuma cidade encontrada.", color = Muted)
         }
     }
     selected.forEach { destination ->

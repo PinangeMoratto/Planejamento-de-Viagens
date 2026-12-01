@@ -57,6 +57,9 @@ data class Entry(
 
 @Dao
 interface TripDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM Trip)")
+    suspend fun hasTrips(): Boolean
+
     @Query("SELECT * FROM Trip ORDER BY archived, start, id")
     fun trips(): Flow<List<Trip>>
 
@@ -79,9 +82,9 @@ abstract class TripDatabase : RoomDatabase() {
 
 data class PlannerState(val trips: List<Trip>, val entries: List<Entry>)
 
-class PlannerViewModel(application: Application) : AndroidViewModel(application) {
+class PlannerViewModel(application: Application, databaseName: String) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(
-        application, TripDatabase::class.java, "viagens.db"
+        application, TripDatabase::class.java, databaseName
     ).build()
     private val dao = database.trips()
     private val _error = MutableStateFlow<String?>(null)
@@ -116,6 +119,11 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                 _error.value = "Não foi possível atualizar a viagem. Tente novamente."
             }
         }
+    }
+
+    override fun onCleared() {
+        database.close()
+        super.onCleared()
     }
 }
 

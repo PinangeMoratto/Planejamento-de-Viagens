@@ -35,7 +35,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
-    private val planner by viewModels<PlannerViewModel>()
+    private val account by viewModels<AccountViewModel>()
     private val updates by viewModels<AppUpdateViewModel>()
 
     override fun onStart() {
@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                 background = Paper, onBackground = Ink, surface = Color.White, onSurface = Ink,
                 onSurfaceVariant = Muted, outline = Muted, outlineVariant = Edge
             )) {
-                Planner(planner)
+                AccountGate(account) { planner, email, signOut -> Planner(planner, email, signOut) }
                 val update by updates.available.collectAsStateWithLifecycle()
                 update?.let { AppUpdatePrompt(it, updates::dismiss) }
             }
@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Planner(model: PlannerViewModel) {
+private fun Planner(model: PlannerViewModel, email: String, signOut: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
@@ -83,7 +83,7 @@ private fun Planner(model: PlannerViewModel) {
             composable("trips") {
                 val snapshot = state
                 if (snapshot == null) Loading() else TripList(
-                    snapshot.trips, model, { navigation.navigate("trip/$it") }
+                    snapshot.trips, model, { navigation.navigate("trip/$it") }, email, signOut
                 )
             }
             composable("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { route ->

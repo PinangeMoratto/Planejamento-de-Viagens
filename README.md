@@ -40,6 +40,12 @@ O autocomplete carrega o TSV de cidades de `app/src/main/assets/destinations.tsv
 
 Fusos e moedas são consultados no Android. Os deslocamentos UTC usam a data de início da viagem, considerando o horário de verão da região.
 
+## Configurar as contas online
+
+No [Console do Firebase](https://console.firebase.google.com/), crie ou selecione um projeto e registre um app Android com o pacote `br.com.planejamentoviagens`. Em **Authentication → Método de login**, habilite **E-mail/senha**. Baixe o `google-services.json` do app Android, salve-o em `app/google-services.json` e sincronize o Gradle. O arquivo fica fora do controle de versão. Use o mesmo projeto Firebase para as versões distribuídas do aplicativo.
+
+O Firebase Authentication gerencia cadastro, login e recuperação de senha. Cada conta tem seu próprio banco local no aparelho. Se houver viagens de uma versão anterior, o app pede confirmação para vinculá-las a uma conta no primeiro acesso. O banco de viagens permanece no aparelho, e a sessão já iniciada pode acessar os dados locais offline.
+
 ## Aviso de atualização
 
 Ao abrir o app, a consulta à API pública do GitHub verifica a release estável mais recente. Para disponibilizar uma atualização, incremente `versionCode`, defina `versionName` e publique uma release com a tag `vX.Y.Z` e o APK assinado. Use o nome `Minhas-Viagens-X.Y.Z.apk` se a release tiver mais de um APK.

@@ -40,9 +40,13 @@ internal val CardShape = RoundedCornerShape(22.dp)
 internal val TripGradient = Brush.linearGradient(listOf(Color(0xFF102D2A), Color(0xFF1C5949)))
 
 @Composable
-internal fun TripList(trips: List<Trip>, model: PlannerViewModel, open: (Long) -> Unit) {
+internal fun TripList(
+    trips: List<Trip>, model: PlannerViewModel, open: (Long) -> Unit,
+    email: String, signOut: () -> Unit
+) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var archived by rememberSaveable { mutableStateOf(false) }
+    var showingAccount by rememberSaveable { mutableStateOf(false) }
     val visible = trips.filter { it.archived == archived }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper)) {
@@ -52,7 +56,7 @@ internal fun TripList(trips: List<Trip>, model: PlannerViewModel, open: (Long) -
             contentPadding = PaddingValues(start = side, end = side, top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { TripHero { creating = true } }
+            item { TripHero(create = { creating = true }, showAccount = { showingAccount = true }) }
             item { TripTabs(archived) { archived = it } }
             if (visible.isEmpty()) item { EmptyTrips(archived) }
             items(visible, key = { it.id }) { trip -> TripCard(trip) { open(trip.id) } }
@@ -62,19 +66,42 @@ internal fun TripList(trips: List<Trip>, model: PlannerViewModel, open: (Long) -
         model.save(it)
         creating = false
     }
+    if (showingAccount) AlertDialog(
+        onDismissRequest = { showingAccount = false },
+        shape = CardShape,
+        containerColor = Paper,
+        title = { Text("Sua conta") },
+        text = { Text(email) },
+        confirmButton = { TripAction("Sair", onClick = {
+            showingAccount = false
+            signOut()
+        }) },
+        dismissButton = { TextButton(onClick = { showingAccount = false }) { Text("Cancelar") } }
+    )
 }
 
 @Composable
-private fun TripHero(create: () -> Unit) {
+private fun TripHero(create: () -> Unit, showAccount: () -> Unit) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(TripGradient)) {
         RouteArtwork(Modifier.matchParentSize())
         Column(
             Modifier.padding(horizontal = 24.dp, vertical = 25.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(Modifier.size(44.dp).background(Color.White.copy(alpha = .13f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center) {
-                Suitcase(Mint)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).background(Color.White.copy(alpha = .13f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center) { Suitcase(Mint) }
+                Button(
+                    onClick = showAccount,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    ProfileIcon()
+                    Spacer(Modifier.width(8.dp))
+                    Text("Conta", fontWeight = FontWeight.Bold)
+                }
             }
             Text("Minhas viagens", style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, color = Color.White)
@@ -88,6 +115,20 @@ private fun TripHero(create: () -> Unit) {
                 Text("Nova viagem", fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileIcon() {
+    Canvas(Modifier.size(20.dp)) {
+        val stroke = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(Ink, radius = size.width * .16f,
+            center = Offset(size.width * .5f, size.height * .29f), style = stroke)
+        drawArc(
+            color = Ink, startAngle = 180f, sweepAngle = 180f, useCenter = false,
+            topLeft = Offset(size.width * .18f, size.height * .55f),
+            size = Size(size.width * .64f, size.height * .54f), style = stroke
+        )
     }
 }
 
